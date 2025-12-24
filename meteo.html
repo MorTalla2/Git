@@ -1,0 +1,254 @@
+```html
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graphiques Météo Seattle</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            display: flex;
+            gap: 40px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .chart {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        h2 {
+            text-align: center;
+            color: #555;
+            font-size: 16px;
+            margin-top: 0;
+        }
+        .line-temp-max {
+            fill: none;
+            stroke: #ff6b6b;
+            stroke-width: 2;
+        }
+        .line-temp-min {
+            fill: none;
+            stroke: #4ecdc4;
+            stroke-width: 2;
+        }
+        .bar-precip {
+            fill: steelblue;
+        }
+        .bar-precip:hover {
+            fill: orange;
+        }
+        .axis {
+            font-size: 11px;
+        }
+        .axis-label {
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .legend {
+            font-size: 12px;
+        }
+        .legend-item {
+            margin-right: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Données Météo - Seattle 2012</h1>
+    <div class="container">
+        <div class="chart" id="chart1"></div>
+        <div class="chart" id="chart2"></div>
+    </div>
+
+    <script>
+        const url = 'https://raw.githubusercontent.com/vega/vega/master/docs/data/weather.csv';
+
+        d3.csv(url).then(data => {
+            data = data.filter(d => d.location === 'Seattle').slice(0, 365);
+            
+            data.forEach(d => {
+                d.date = new Date(d.date);
+                d.temp_max = +d.temp_max;
+                d.temp_min = +d.temp_min;
+                d.precipitation = +d.precipitation;
+            });
+
+            const margin = {top: 40, right: 60, bottom: 60, left: 60};
+            const width = 600 - margin.left - margin.right;
+            const height = 400 - margin.top - margin.bottom;
+
+            // GRAPHIQUE 1: Températures max et min
+            const svg1 = d3.select("#chart1")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            svg1.append("text")
+                .attr("x", width / 2)
+                .attr("y", -15)
+                .attr("text-anchor", "middle")
+                .style("font-size", "16px")
+                .style("font-weight", "bold")
+                .text("Températures Max et Min (2012)");
+
+            const x1 = d3.scaleTime()
+                .domain(d3.extent(data, d => d.date))
+                .range([0, width]);
+
+            const y1 = d3.scaleLinear()
+                .domain([
+                    d3.min(data, d => d.temp_min) - 2,
+                    d3.max(data, d => d.temp_max) + 2
+                ])
+                .range([height, 0]);
+
+            svg1.append("g")
+                .attr("class", "axis")
+                .attr("transform", `translate(0,${height})`)
+                .call(d3.axisBottom(x1).ticks(6).tickFormat(d3.timeFormat("%b")));
+
+            svg1.append("g")
+                .attr("class", "axis")
+                .call(d3.axisLeft(y1));
+
+            svg1.append("text")
+                .attr("class", "axis-label")
+                .attr("transform", "rotate(-90)")
+                .attr("y", -45)
+                .attr("x", -height / 2)
+                .attr("text-anchor", "middle")
+                .text("Température (°C)");
+
+            const lineMax = d3.line()
+                .x(d => x1(d.date))
+                .y(d => y1(d.temp_max));
+
+            const lineMin = d3.line()
+                .x(d => x1(d.date))
+                .y(d => y1(d.temp_min));
+
+            svg1.append("path")
+                .datum(data)
+                .attr("class", "line-temp-max")
+                .attr("d", lineMax);
+
+            svg1.append("path")
+                .datum(data)
+                .attr("class", "line-temp-min")
+                .attr("d", lineMin);
+
+            const legend1 = svg1.append("g")
+                .attr("class", "legend")
+                .attr("transform", `translate(${width - 120}, 10)`);
+
+            legend1.append("line")
+                .attr("x1", 0)
+                .attr("x2", 30)
+                .attr("y1", 0)
+                .attr("y2", 0)
+                .style("stroke", "#ff6b6b")
+                .style("stroke-width", 2);
+
+            legend1.append("text")
+                .attr("x", 35)
+                .attr("y", 4)
+                .text("Temp. Max");
+
+            legend1.append("line")
+                .attr("x1", 0)
+                .attr("x2", 30)
+                .attr("y1", 20)
+                .attr("y2", 20)
+                .style("stroke", "#4ecdc4")
+                .style("stroke-width", 2);
+
+            legend1.append("text")
+                .attr("x", 35)
+                .attr("y", 24)
+                .text("Temp. Min");
+
+            // GRAPHIQUE 2: Précipitations mensuelles moyennes
+            const monthlyData = d3.rollup(
+                data,
+                v => d3.mean(v, d => d.precipitation),
+                d => d.date.getMonth()
+            );
+
+            const monthlyArray = Array.from(monthlyData, ([month, value]) => ({
+                month: month,
+                precipitation: value
+            })).sort((a, b) => a.month - b.month);
+
+            const svg2 = d3.select("#chart2")
+                .append("svg")
+                .attr("width", width + margin.left + margin.right)
+                .attr("height", height + margin.top + margin.bottom)
+                .append("g")
+                .attr("transform", `translate(${margin.left},${margin.top})`);
+
+            svg2.append("text")
+                .attr("x", width / 2)
+                .attr("y", -15)
+                .attr("text-anchor", "middle")
+                .style("font-size", "16px")
+                .style("font-weight", "bold")
+                .text("Précipitations Moyennes par Mois (2012)");
+
+            const x2 = d3.scaleBand()
+                .range([0, width])
+                .domain(monthlyArray.map(d => d.month))
+                .padding(0.2);
+
+            const y2 = d3.scaleLinear()
+                .domain([0, d3.max(monthlyArray, d => d.precipitation)])
+                .range([height, 0]);
+
+            svg2.append("g")
+                .attr("class", "axis")
+                .attr("transform", `translate(0,${height})`)
+                .call(d3.axisBottom(x2).tickFormat(d => {
+                    const months = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Jun', 
+                                  'Jul', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc'];
+                    return months[d];
+                }));
+
+            svg2.append("g")
+                .attr("class", "axis")
+                .call(d3.axisLeft(y2));
+
+            svg2.append("text")
+                .attr("class", "axis-label")
+                .attr("transform", "rotate(-90)")
+                .attr("y", -45)
+                .attr("x", -height / 2)
+                .attr("text-anchor", "middle")
+                .text("Précipitations (mm)");
+
+            svg2.selectAll(".bar-precip")
+                .data(monthlyArray)
+                .enter()
+                .append("rect")
+                .attr("class", "bar-precip")
+                .attr("x", d => x2(d.month))
+                .attr("width", x2.bandwidth())
+                .attr("y", d => y2(d.precipitation))
+                .attr("height", d => height - y2(d.precipitation));
+        });
+    </script>
+</body>
+</html>
+```
